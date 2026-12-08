@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+       <meta charset="UTF-8">
+       <meta name="viewport" content="width=device-width, initial-scale=1.0">
+       <title>Checkers Game</title>
+       <style>
+              * {
+                     box-sizing: border-box;
+              }
+
+              body {
+                     margin: 0;
+                     min-height: 100vh;
+                     display: flex;
+                     flex-direction: column;
+                     align-items: center;
+                     justify-content: center;
+                     background: #202b38;
+                     color: white;
+                     font-family: Arial, sans-serif;
+              }
+
+              h1 {
+                     color: #f5c66a;
+              }
+
+              #status {
+                     margin: 12px;
+                     font-size: 20px;
+                     font-weight: bold;
+              }
+
+              .board {
+                     display: grid;
+                     grid-template-columns: repeat(8, 1fr);
+                     width: min(90vw, 480px);
+                     aspect-ratio: 1;
+                     border: 8px solid #68452d;
+                     border-radius: 5px;
+              }
+
+              .cell {
+                     display: flex;
+                     justify-content: center;
+                     align-items: center;
+                     background: #f0d9b5;
+                     cursor: pointer;
+              }
+
+              .cell.dark {
+                     background: #865b40;
+              }
+
+              .cell.selected {
+                     background: #d6b84b;
+              }
+
+              .piece {
+                     width: 75%;
+                     height: 75%;
+                     border-radius: 50%;
+                     border: 4px solid rgba(0, 0, 0, .25);
+                     box-shadow: 0 4px 5px #0005;
+                     cursor: pointer;
+                     display: flex;
+                     justify-content: center;
+                     align-items: center;
+                     font-size: 22px;
+              }
+
+              .red {
+                     background: #d83b43;
+              }
+
+              .black {
+                     background: #252525;
+              }
+
+              .piece.king::after {
+                     content: "♛";
+                     color: gold;
+              }
+
+              button {
+                     margin-top: 18px;
+                     padding: 12px 25px;
+                     background: #f5c66a;
+                     color: #202b38;
+                     border: none;
+                     border-radius: 8px;
+                     font-size: 16px;
+                     font-weight: bold;
+                     cursor: pointer;
+              }
+
+              button:hover {
+                     background: #ffdc8e;
+              }
+       </style>
+</head>
+
+<body>
+
+       <h1>♟ Checkers</h1>
+       <div id="status">Red's Turn</div>
+       <div class="board" id="board"></div>
+       <button onclick="resetGame()">New Game</button>
+
+       <script>
+              const board = document.getElementById("board");
+              const statusText = document.getElementById("status");
+
+              let pieces, turn, selected, gameOver, forcedPiece;
+
+              function resetGame() {
+                     pieces = Array(8).fill(null).map(() => Array(8).fill(null));
+
+                     for (let r = 0; r < 3; r++) {
+                            for (let c = 0; c < 8; c++) {
+                                   if ((r + c) % 2 === 1)
+                                          pieces[r][c] = { color: "black", king: false };
+                            }
+                     }
+
+                     for (let r = 5; r < 8; r++) {
+                            for (let c = 0; c < 8; c++) {
+                                   if ((r + c) % 2 === 1)
+                                          pieces[r][c] = { color: "red", king: false };
+                            }
+                     }
+
+                     turn = "red";
+                     selected = null;
+                     forcedPiece = null;
+                     gameOver = false;
+                     render();
+              }
+
+              function directions(piece) {
+                     if (piece.king) return [-1, 1];
+                     return piece.color === "red" ? [-1] : [1];
+              }
+
+              function getMoves(r, c, capturesOnly = false) {
+                     const piece = pieces[r][c];
+                     if (!piece) return [];
+
+                     const moves = [];
+
+                     for (const dr of directions(piece)) {
+                            for (const dc of [-1, 1]) {
+                                   const nr = r + dr;
+                                   const nc = c + dc;
+
+                                   if (!inside(nr, nc)) continue;
+
+                                   if (!pieces[nr][nc] && !capturesOnly) {
+                                          moves.push({ r: nr, c: nc, capture: false });
+                                   }
+
+                                   const enemy = pieces[nr][nc];
+
+                                   if (enemy && enemy.color !== piece.color) {
+                                          const jr = r + dr * 2;
+                                          const jc = c + dc * 2;
+
+                                          if (inside(jr, jc) && !pieces[jr][jc]) {
+                                                 moves.push({
+                                                        r: jr,
+                                                        c: jc,
+                                                        capture: true,
+                                                        cr: nr,
+                                                        cc: nc
+                                                 });
+                                          }
+                                   }
+                            }
+                     }
+
+                     return moves;
+              }
+
+              function inside(r, c) {
+                     return r >= 0 && r < 8 && c >= 0 && c < 8;
+              }
+
+              function allCaptures(color) {
+                     const result = [];
+
+                     for (let r = 0; r < 8; r++) {
+                            for (let c = 0; c < 8; c++) {
+                                   if (pieces[r][c]?.color === color &&
+                                          getMoves(r, c, true).length)
+                                          result.push({ r, c });
+                            }
+                     }
+
+                     return result;
+              }
+
+              function clickCell(r, c) {
+                     if (gameOver) return;
+
+                     if (selected) {
+                            const { r: sr, c: sc } = selected;
+                            const move = getMoves(sr, sc).find(
+                                   m => m.r === r && m.c === c
+                            );
+
+                            if (move) {
+                                   makeMove(sr, sc, move);
+                                   return;
+                            }
+                     }
+
+                     if (pieces[r][c]?.color === turn) {
+                            if (forcedPiece &&
+                                   (forcedPiece.r !== r || forcedPiece.c !== c))
+                                   return;
+
+                            if (allCaptures(turn).length &&
+                                   !getMoves(r, c, true).length)
+                                   return;
+
+                            selected = { r, c };
+                            render();
+                     }
+              }
+
+              function makeMove(sr, sc, move) {
+                     const piece = pieces[sr][sc];
+
+                     pieces[move.r][move.c] = piece;
+                     pieces[sr][sc] = null;
+
+                     if (move.capture)
+                            pieces[move.cr][move.cc] = null;
+
+                     if ((piece.color === "red" && move.r === 0) ||
+                            (piece.color === "black" && move.r === 7))
+                            piece.king = true;
+
+                     if (move.capture &&
+                            getMoves(move.r, move.c, true).length) {
+                            forcedPiece = { r: move.r, c: move.c };
+                            selected = forcedPiece;
+                            render();
+                            return;
+                     }
+
+                     forcedPiece = null;
+                     selected = null;
+                     turn = turn === "red" ? "black" : "red";
+
+                     checkWinner();
+                     render();
+              }
+
+              function checkWinner() {
+                     const remaining = pieces.flat().filter(p => p?.color === turn);
+                     const movable = pieces.some((row, r) =>
+                            row.some((p, c) =>
+                                   p?.color === turn && getMoves(r, c).length
+                            )
+                     );
+
+                     if (!remaining.length || !movable) {
+                            gameOver = true;
+                            statusText.textContent =
+                                   (turn === "red" ? "Black" : "Red") + " Wins! 🎉";
+                     }
+              }
+
+              function render() {
+                     board.innerHTML = "";
+
+                     for (let r = 0; r < 8; r++) {
+                            for (let c = 0; c < 8; c++) {
+                                   const cell = document.createElement("div");
+                                   cell.className = "cell " +
+                                          ((r + c) % 2 ? "dark" : "");
+
+                                   if (selected?.r === r && selected?.c === c)
+                                          cell.classList.add("selected");
+
+                                   const piece = pieces[r][c];
+
+                                   if (piece) {
+                                          const el = document.createElement("div");
+                                          el.className = "piece " + piece.color +
+                                                 (piece.king ? " king" : "");
+                                          cell.appendChild(el);
+                                   }
+
+                                   cell.addEventListener("click", () => clickCell(r, c));
+                                   board.appendChild(cell);
+                            }
+                     }
+
+                     if (!gameOver) {
+                            statusText.textContent =
+                                   (turn === "red" ? "🔴 Red" : "⚫ Black") + "'s Turn";
+                     }
+              }
+
+              resetGame();
+       </script>
+</body>
+
+</html>
